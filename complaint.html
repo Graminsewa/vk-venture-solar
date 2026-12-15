@@ -6,7 +6,7 @@ body{font-family:Arial;background:#f3f7f4;color:#17352b;margin:0}.bar{background
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="config.js"></script><script>
 const form=document.getElementById('form'),result=document.getElementById('result'),btn=document.getElementById('submit');
 form.addEventListener('submit',async e=>{e.preventDefault();btn.disabled=true;result.textContent='कृपया प्रतीक्षा करें...';try{
-if(!window.supabase||!window.SUPABASE_URL.startsWith('https://')||window.SUPABASE_PUBLISHABLE_KEY.startsWith('PASTE_'))throw new Error('Supabase config.js में Project URL और Publishable Key भरना बाकी है।');
+if(!window.supabase||typeof window.SUPABASE_URL!=='string'||!window.SUPABASE_URL.startsWith('https://')||typeof window.SUPABASE_PUBLISHABLE_KEY!=='string'||window.SUPABASE_PUBLISHABLE_KEY.startsWith('PASTE_'))throw new Error('Supabase config.js में Project URL और Publishable Key भरना बाकी है।');
 const db=window.supabase.createClient(window.SUPABASE_URL,window.SUPABASE_PUBLISHABLE_KEY),d=new FormData(form);
 const {data,error}=await db.rpc('create_complaint',{p_customer_name:d.get('name'),p_mobile:d.get('mobile'),p_location:d.get('location'),p_capacity:d.get('capacity'),p_category:d.get('category'),p_description:d.get('description')});
 if(error)throw error;const link=location.origin+location.pathname.replace('complaint.html','')+'track.html?token='+encodeURIComponent(data.tracking_token);
