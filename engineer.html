@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Engineer Panel | VK VENTURE</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f7f4;color:#17352b;font-family:Arial,sans-serif}.bar{background:#123b2d;color:#fff;padding:18px 5%;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.wrap{max-width:1000px;margin:26px auto;padding:0 15px}.panel{background:#fff;border-radius:14px;padding:20px;margin-bottom:16px;box-shadow:0 5px 22px #0000000c}.login{max-width:430px;margin:55px auto}label{font-weight:bold;display:block;margin:12px 0 6px}input,select,textarea{padding:11px;border:1px solid #cbd9d0;border-radius:8px;font:inherit;width:100%;background:#fff}button{border:0;border-radius:8px;padding:11px 16px;background:#14764d;color:#fff;font-weight:bold;cursor:pointer}button:disabled{opacity:.6}.secondary{background:#e6f2eb;color:#14583b}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.muted{color:#61766b}.msg{margin:12px 0;white-space:pre-wrap}.ticket{font-weight:bold;color:#126b45}.topline{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.status{display:inline-block;background:#e8f3ed;padding:5px 9px;border-radius:20px;font-size:13px}
+</style>
+</head>
+<body>
+<header class="bar"><div><b>VK VENTURE · Engineer Panel</b><div style="color:#cce4d6">Assigned Solar Complaints</div></div><button id="logout" class="secondary" hidden>Logout</button></header>
+<main class="wrap">
+<section id="loginPanel" class="panel login"><h2>Engineer Login</h2><p class="muted">अपने registered Engineer Email और Password से Login करें।</p><form id="loginForm"><label>Email</label><input id="email" type="email" required autocomplete="username"><label>Password</label><input id="password" type="password" required autocomplete="current-password"><button id="loginBtn">Login</button></form><div id="loginMsg" class="msg"></div></section>
+<section id="dashboard" hidden><div class="panel topline"><div><h2 style="margin:0">मेरी Assigned Complaints</h2><div id="welcome" class="muted"></div></div><button id="refresh" class="secondary">Refresh</button></div><div id="dashMsg" class="msg"></div><div id="tickets"></div></section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js?v=7"></script>
+<script>
+const $=id=>document.getElementById(id);let db=null,engineer=null,rows=[];
+function say(id,msg){$(id).textContent=msg||''}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function init(){
+ if(!window.supabase||!window.SUPABASE_URL||!window.SUPABASE_PUBLISHABLE_KEY){say('loginMsg','Supabase config.js लोड नहीं हुई।');return}
+ db=window.supabase.createClient(window.SUPABASE_URL,window.SUPABASE_PUBLISHABLE_KEY);
+ const {data:{session}}=await db.auth.getSession();if(session)await verifyEngineer();
+}
+async function verifyEngineer(){
+ const {data:{user}}=await db.auth.getUser();if(!user)return;
+ const {data,error}=await db.from('profiles').select('id,full_name,role').eq('id',user.id).maybeSingle();
+ if(error||!data){say('loginMsg','Engineer Profile नहीं मिला। Admin से संपर्क करें।');return}
+ if(data.role!=='engineer'){say('loginMsg','यह Login Engineer अकाउंट नहीं है।');return}
+ engineer=data;$('loginPanel').hidden=true;$('dashboard').hidden=false;$('logout').hidden=false;$('welcome').textContent='स्वागत है, '+data.full_name;await loadTickets();
+}
+$('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginBtn').disabled=true;say('loginMsg','Login हो रहा है...');const {error}=await db.auth.signInWithPassword({email:$('email').value,password:$('password').value});if(error)say('loginMsg',error.message);else await verifyEngineer();$('loginBtn').disabled=false});
+$('logout').onclick=async()=>{await db.auth.signOut();location.reload()};
+$('refresh').onclick=loadTickets;
+async function loadTickets(){
+ say('dashMsg','Complaints लोड हो रही हैं...');
+ const {data,error}=await db.from('complaints').select('id,ticket_id,customer_name,mobile,location,category,solar_capacity,description,status,visit_date,created_at,updated_at').eq('assigned_engineer',engineer.id).order('created_at',{ascending:false});
+ if(error){say('dashMsg',error.message);return}rows=data||[];say('dashMsg',rows.length+' assigned complaint(s)');render();
+}
+function render(){
+ $('tickets').innerHTML=rows.map(x=>`<section class="panel"><div class="topline"><div><span class="ticket">${esc(x.ticket_id)}</span><h3>${esc(x.customer_name)}</h3><div>${esc(x.mobile)} · ${esc(x.location)}</div><p class="muted">${esc(x.category)} · ${esc(x.solar_capacity||'')}</p><p>${esc(x.description)}</p><div class="status">Current Status: ${esc(x.status)}</div><p class="muted">Visit Date: ${esc(x.visit_date||'Not scheduled')}</p></div></div><label>Update Status</label><select id="status-${x.id}"><option ${x.status==='Assigned'?'selected':''}>Assigned</option><option ${x.status==='In Progress'?'selected':''}>In Progress</option><option ${x.status==='Resolved'?'selected':''}>Resolved</option></select><label>Customer-visible Remarks</label><textarea id="note-${x.id}" rows="3" placeholder="काम की स्थिति / ग्राहक के लिए अपडेट"></textarea><p><button onclick="saveUpdate('${x.id}')">Submit Update</button></p><div id="msg-${x.id}" class="msg"></div></section>`).join('')||'<section class="panel">अभी आपको कोई Complaint Assign नहीं हुई है।</section>';
+}
+window.saveUpdate=async id=>{
+ const status=$('status-'+id).value,note=$('note-'+id).value.trim();
+ if(!note){$('msg-'+id).textContent='कृपया Customer-visible Remarks लिखें।';return}
+ const {error}=await db.rpc('engineer_update_complaint',{p_complaint_id:id,p_status:status,p_public_note:note});
+ if(error){$('msg-'+id).textContent=error.message;return}
+ $('msg-'+id).textContent='Update सफलतापूर्वक सेव हो गया।';await loadTickets();
+};
+init();
+</script>
+</body></html>
